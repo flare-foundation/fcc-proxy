@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `[voting] cosigner_start` (default `false`) lets a cosigner the instruction names open a voting, not only a data provider.
+  Such a cosigner holds a pending slot like a provider, and cannot open a decline voting.
+  Most instructions' cosigners are client-declared or come from unauthenticated restore metadata, so with it on any key can name itself and open votings, and the proxy's memory is unbounded.
+
 ## [v0.1.0](https://github.com/flare-foundation/fcc-proxy/tree/v0.1.0) - 2026-11-26
 
 ### Added
