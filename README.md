@@ -36,8 +36,11 @@ private_key_secret_version = "projects/my-project/secrets/proxy-key/versions/1"
 Only a numbered version is accepted, not `latest` or another alias.
 The key is the proxy's identity, registered on chain with its TEE machine, so it changes only when the config does; a new key means registering the proxy again.
 The proxy authenticates with Application Default Credentials: grant its service account `roles/secretmanager.secretAccessor` on that secret only.
+It does not use `credentials_file` from `[gcs]`; to read the secret as another service account, set `GOOGLE_APPLICATION_CREDENTIALS` to that account's key file.
+On a Compute Engine VM, the instance also needs the `cloud-platform` access scope, otherwise Secret Manager answers 403 even with the role granted.
 It refuses to start if `PRIVATE_KEY` (or the variable named in `private_key_variable`) is also set.
-At startup it retries the read for 30 seconds on rate limits, server errors and unreachable endpoints, and fails at once on any other error.
+At startup it retries the read for 30 seconds on rate limits, server errors, unreachable endpoints and credential errors.
+It fails at once on any other error from Secret Manager, such as permission denied, not found or a disabled version.
 
 Optionally, set `private_key_address` to the proxy's address; with either source, the proxy refuses to start if its key has another address.
 The proxy logs its address at startup.

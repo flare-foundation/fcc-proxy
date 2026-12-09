@@ -105,8 +105,8 @@ func fetch(ctx context.Context, name string, delay time.Duration, opts ...option
 	}
 }
 
-// transient reports whether err may clear on retry: a 429 or 5xx, or no answer at all,
-// such as from a GKE metadata server not yet serving a new pod.
+// transient reports whether err may clear on retry: a 429 or 5xx, or any failure before an
+// API response, such as a token fetch from a new GKE pod's metadata server.
 func transient(err error) bool {
 	if apiErr, ok := errors.AsType[*googleapi.Error](err); ok {
 		return apiErr.Code == http.StatusTooManyRequests || apiErr.Code >= http.StatusInternalServerError
