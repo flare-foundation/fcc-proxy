@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -74,6 +75,7 @@ var (
 	errFinalizedBufferSizePositive          = errors.New("finalizedBufferSize has to be positive")
 	errMaxProviderVoteOutOfRange            = errors.New("maxProviderVote must be in (0, 1] or 0 (unset)")
 	errInvalidPrivateKeyString              = errors.New("invalid string for private key")
+	errPrivateKeySecretVersionInvalid       = errors.New("private_key_secret_version must be projects/<project>/secrets/<secret>/versions/<number>; aliases such as latest are not accepted")
 	errDirectAPIKeyNotSet                   = errors.New("direct_extension is enabled but no API key is configured (set direct_api_key in config or DIRECT_API_KEY env variable)")
 	errStorageTTLPositive                   = errors.New("storage ttl values have to be positive")
 	errAttestationCodeHashInvalid           = errors.New("attestation expected_code_hashes contains invalid hex")
@@ -128,6 +130,8 @@ type Proxy struct {
 	InfoTiming                   InfoTiming      `toml:"info_timing"`                      // Timing configuration for TEE info updates (duration between periodic checks and response timeout)
 	Voting                       Voting          `toml:"voting"`                           // Instruction voting configurations.
 	PrivateKeyVariable           string          `toml:"private_key_variable"`             // Name of environment variable that stores proxy's private key. Defaults to PRIVATE_KEY.
+	PrivateKeySecretVersion      string          `toml:"private_key_secret_version"`       // Secret Manager version holding the proxy's private key, instead of the environment variable.
+	PrivateKeyAddress            common.Address  `toml:"private_key_address"`              // Optional address the proxy's private key must have.
 	SigningPolicyFetchInterval   time.Duration   `toml:"signing_policy_fetch_interval"`    // Duration between periodic checks for a new signing policy.
 	MachinePathListFetchInterval time.Duration   `toml:"machine_path_list_fetch_interval"` // Duration between periodic checks for a newly signed machine path list. Defaults to 10m.
 	DBSyncMaxSleepTime           time.Duration   `toml:"db_sync_max_sleep_time"`           // Max sleep between chain-source sync retries on startup. Defaults to 10m.
@@ -377,6 +381,11 @@ func Read(path string) (Proxy, error) {
 		return c, err
 	}
 
+	err = validateSecretVersion(c.PrivateKeySecretVersion)
+	if err != nil {
+		return c, err
+	}
+
 	err = c.Voting.validate()
 	if err != nil {
 		return c, err
@@ -616,9 +625,21 @@ func (v *Voting) validate() error {
 	return nil
 }
 
+// secretVersionName is a pinned Secret Manager version: an alias such as latest could
+// change the proxy's on-chain identity on any restart.
+var secretVersionName = regexp.MustCompile(`^projects/[^/]+/secrets/[^/]+/versions/[1-9][0-9]*$`)
+
+// validateSecretVersion checks that a non-empty name is a numbered secret version.
+func validateSecretVersion(name string) error {
+	if name != "" && !secretVersionName.MatchString(name) {
+		return fmt.Errorf("%w: %q", errPrivateKeySecretVersionInvalid, name)
+	}
+	return nil
+}
+
 // PrivateKeyFromEnv extracts ecdsa private key from env variable.
 //
-// Private key should be 32 bytes long hex string, but it can be shorter. It can be 0x or 0X prefixed or not.
+// The value is parsed by ParsePrivateKey.
 func PrivateKeyFromEnv(variableName string) (*ecdsa.PrivateKey, error) {
 	if len(variableName) == 0 {
 		variableName = DefaultPrivateKeyVariable
@@ -629,6 +650,13 @@ func PrivateKeyFromEnv(variableName string) (*ecdsa.PrivateKey, error) {
 		return nil, fmt.Errorf("no %s env variable stored", variableName)
 	}
 
+	return ParsePrivateKey(skStr)
+}
+
+// ParsePrivateKey decodes a 32-byte hex private key, 0x or 0X prefixed or not;
+// surrounding whitespace is ignored.
+func ParsePrivateKey(skStr string) (*ecdsa.PrivateKey, error) {
+	skStr = strings.TrimSpace(skStr)
 	skStr, _ = strings.CutPrefix(skStr, "0x")
 	skStr, _ = strings.CutPrefix(skStr, "0X")
 

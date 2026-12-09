@@ -89,6 +89,84 @@ func TestPrivateKeyFromEnv(t *testing.T) {
 	os.Clearenv()
 }
 
+func TestParsePrivateKey(t *testing.T) {
+	key, err := crypto.GenerateKey()
+	require.NoError(t, err)
+	keyS := hex.EncodeToString(crypto.FromECDSA(key))
+
+	tests := []struct {
+		name  string
+		input string
+		ok    bool
+	}{
+		{"plain", keyS, true},
+		{"0x prefix", "0x" + keyS, true},
+		{"0X prefix", "0X" + keyS, true},
+		{"surrounding whitespace", " 0x" + keyS + "\n", true},
+		{"not hex", "0x" + keyS[:62] + "zz", false},
+		{"too short", keyS[:60], false},
+		{"empty", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ParsePrivateKey(tt.input)
+			if !tt.ok {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.True(t, got.Equal(key))
+		})
+	}
+}
+
+func TestValidateSecretVersion(t *testing.T) {
+	tests := []struct {
+		name string
+		ok   bool
+	}{
+		{"", true},
+		{"projects/my-project/secrets/proxy-key/versions/3", true},
+		{"projects/123456789/secrets/proxy_key/versions/12", true},
+		{"projects/my-project/secrets/proxy-key/versions/latest", false},
+		{"projects/my-project/secrets/proxy-key/versions/prod", false},
+		{"projects/my-project/secrets/proxy-key/versions/0", false},
+		{"projects/my-project/secrets/proxy-key", false},
+		{"projects/my-project/locations/europe-west1/secrets/proxy-key/versions/3", false},
+		{"proxy-key/versions/3", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateSecretVersion(tt.name)
+			if tt.ok {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, errPrivateKeySecretVersionInvalid)
+			}
+		})
+	}
+}
+
+func TestReadPrivateKeySource(t *testing.T) {
+	base, err := os.ReadFile("./test_configs/config.toml")
+	require.NoError(t, err)
+
+	write := func(t *testing.T, top string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "config.toml")
+		require.NoError(t, os.WriteFile(path, append([]byte(top), base...), 0o600))
+		return path
+	}
+
+	cfg, err := Read(write(t, "private_key_secret_version = \"projects/p/secrets/s/versions/7\"\nprivate_key_address = \"0x1111111111111111111111111111111111111111\"\n"))
+	require.NoError(t, err)
+	require.Equal(t, "projects/p/secrets/s/versions/7", cfg.PrivateKeySecretVersion)
+	require.Equal(t, common.HexToAddress("0x1111111111111111111111111111111111111111"), cfg.PrivateKeyAddress)
+
+	_, err = Read(write(t, "private_key_secret_version = \"projects/p/secrets/s/versions/latest\"\n"))
+	require.ErrorIs(t, err, errPrivateKeySecretVersionInvalid)
+}
+
 func TestValidateStorageTiming(t *testing.T) {
 	var timing = InfoTiming{
 		CycleInternal:          100 * time.Second,
