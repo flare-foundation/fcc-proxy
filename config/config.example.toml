@@ -2,6 +2,8 @@ redis_port = ":6379"
 
 chain_id = 14                       # must be a positive integer
 private_key_variable = "PRIVATE_KEY"
+# private_key_secret_version = "projects/<project>/secrets/<secret>/versions/<number>"  # read the key from Secret Manager instead; numeric version only, and the env variable above must be unset
+# private_key_address = "0x..."                                                         # optional; startup fails if the key has another address
 
 
 signing_policy_fetch_interval = "10m"

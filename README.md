@@ -16,13 +16,34 @@ cp ./config/config.example.toml ./config/config.toml
 and set the configurations.
 
 Make sure that the proxy's private key is stored in the environment variable `PRIVATE_KEY`.
-If you want it read from a different environment, set specify the name in config under `private_key_variable`
+If you want it read from a different environment variable, specify the name in config under `private_key_variable`.
+To read it from Secret Manager instead, see [Private Key from Secret Manager](#private-key-from-secret-manager).
 
 Start the proxy
 
 ```bash
 go run ./...
 ```
+
+### Private Key from Secret Manager
+
+To read the key from Google Cloud Secret Manager, set `private_key_secret_version` to a version of a secret that holds the key as hex, as `PRIVATE_KEY` would.
+
+```toml
+private_key_secret_version = "projects/my-project/secrets/proxy-key/versions/1"
+```
+
+Only a numbered version is accepted, not `latest` or another alias.
+The key is the proxy's identity, registered on chain with its TEE machine, so it changes only when the config does; a new key means registering the proxy again.
+The proxy authenticates with Application Default Credentials: grant its service account `roles/secretmanager.secretAccessor` on that secret only.
+It does not use `credentials_file` from `[gcs]`; to read the secret as another service account, set `GOOGLE_APPLICATION_CREDENTIALS` to that account's key file.
+On a Compute Engine VM, the instance also needs the `cloud-platform` access scope, otherwise Secret Manager answers 403 even with the role granted.
+It refuses to start if `PRIVATE_KEY` (or the variable named in `private_key_variable`) is also set.
+At startup it retries the read for 30 seconds on rate limits, server errors, unreachable endpoints and credential errors.
+It fails at once on any other error from Secret Manager, such as permission denied, not found or a disabled version.
+
+Optionally, set `private_key_address` to the proxy's address; with either source, the proxy refuses to start if its key has another address.
+The proxy logs its address at startup.
 
 ## Chain Source
 

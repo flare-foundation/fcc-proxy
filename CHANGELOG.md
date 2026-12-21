@@ -7,6 +7,14 @@
 - `[voting] cosigner_start` (default `false`) lets a cosigner the instruction names open a voting, not only a data provider.
   Such a cosigner holds a pending slot like a provider, and cannot open a decline voting.
   Most instructions' cosigners are client-declared or come from unauthenticated restore metadata, so with it on any key can name itself and open votings, and the proxy's memory is unbounded.
+- `private_key_secret_version` reads the proxy's private key from a Google Cloud Secret Manager version, `projects/<project>/secrets/<secret>/versions/<number>`, instead of `PRIVATE_KEY`.
+  Only a numbered version is accepted, the proxy authenticates with Application Default Credentials, and it refuses to start if `PRIVATE_KEY` is also set.
+- `private_key_address`, if set, makes the proxy refuse to start when its key, from either source, has another address.
+
+### Changed
+
+- The private key is read before the chain source is opened, so a missing or wrong key fails startup without waiting for the chain source to sync, and the proxy logs its address.
+- Whitespace around the private key is ignored.
 
 ## [v0.1.0](https://github.com/flare-foundation/fcc-proxy/tree/v0.1.0) - 2026-11-26
 

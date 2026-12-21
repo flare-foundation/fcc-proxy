@@ -14,6 +14,7 @@ import (
 	"github.com/flare-foundation/fcc-node/pkg/wallets/backup"
 	"github.com/flare-foundation/fcc-proxy/internal/liveness"
 	"github.com/flare-foundation/fcc-proxy/internal/metrics"
+	"github.com/flare-foundation/fcc-proxy/internal/proxykey"
 	"github.com/flare-foundation/fcc-proxy/internal/queue"
 	"github.com/flare-foundation/fcc-proxy/internal/server"
 	"github.com/flare-foundation/fcc-proxy/internal/service/info"
@@ -45,6 +46,11 @@ func Run(ctx context.Context, cfgPath string) {
 
 	logger.Set(cfg.Logging)
 
+	privKey, err := proxykey.Load(ctx, &cfg)
+	if err != nil {
+		logger.Panicf("loading private key: %v", err)
+	}
+
 	chain, err := openChain(ctx, cfg)
 	if err != nil {
 		logger.Panicf("opening chain source: %v", err)
@@ -54,11 +60,6 @@ func Run(ctx context.Context, cfgPath string) {
 	err = chain.WaitSynced(ctx)
 	if err != nil {
 		logger.Panicf("c-chain source: %v", err)
-	}
-
-	privKey, err := config.PrivateKeyFromEnv(cfg.PrivateKeyVariable)
-	if err != nil {
-		logger.Panicf("loading private key from env variable %s (default is %s): %v", cfg.PrivateKeyVariable, config.DefaultPrivateKeyVariable, err)
 	}
 
 	redisClient := storage.NewClient(cfg.RedisPort)
