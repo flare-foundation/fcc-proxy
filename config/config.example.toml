@@ -85,6 +85,9 @@ max_pending_request = 100
 history_size = 3                 # Signing policy rounds kept in memory and backfilled at startup (min 2)
 finalized_buffer_size = 10       # Buffer size for the finalized instructions channel
 max_provider_vote = 0.025        # Max fraction of total weight a single provider can hold. Caps per-vote variable message size for restore ops. 0 = no cap.
+# Lets a cosigner the instruction names open a voting, not only a data provider.
+# Unbounded: any key an instruction names as cosigner can open votings.
+cosigner_start = false
 
 
 [storage]

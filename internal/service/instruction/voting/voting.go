@@ -309,7 +309,7 @@ func (s *Storage) AddVote(data *instruction.Data, signer common.Address, signatu
 			}
 
 			var err error
-			box, err = startVoteBox(data, signer, round, s.meta, expiration)
+			box, err = startVoteBox(data, signer, round, s.meta, expiration, s.config.CosignerStart)
 			if err != nil {
 				return err
 			}

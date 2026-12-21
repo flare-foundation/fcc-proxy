@@ -118,7 +118,8 @@ func declineThreshold(total, threshold uint16, data *instruction.DataFixed) uint
 
 // startVoteBox opens a new voting process: it admits the proposer against the round's limiter
 // and resolves the box's threshold and cosigner set from instruction metadata.
-func startVoteBox(data *instruction.Data, signer common.Address, round *Round, meta meta.Meta, expirationTime time.Duration) (*voteBox, error) {
+// cosignerStart lets a cosigner that is not a provider open it.
+func startVoteBox(data *instruction.Data, signer common.Address, round *Round, meta meta.Meta, expirationTime time.Duration, cosignerStart bool) (*voteBox, error) {
 	eventTime := time.Unix(int64(data.Timestamp), 0)
 
 	allowedTime := eventTime.Add(-eventFutureSlack)
@@ -127,16 +128,34 @@ func startVoteBox(data *instruction.Data, signer common.Address, round *Round, m
 		return nil, errVotingBeforeEvent
 	}
 
-	// admit the proposer first: an ineligible request then costs one map lookup, not metadata work
-	if err := round.limiter.Increment(signer); err != nil {
-		return nil, err
+	// admit a provider first: with cosignerStart off, an ineligible request then costs one map lookup, not metadata work
+	_, isProvider := round.policy.Voters.VoterDataMap[signer]
+	if isProvider {
+		if err := round.limiter.Increment(signer); err != nil {
+			return nil, err
+		}
+	} else if !cosignerStart {
+		return nil, limiter.ErrCannotInitialize
 	}
+	admitted := isProvider
 
 	box, err := buildVoteBox(data, signer, round, meta, expirationTime)
+	if err == nil && !isProvider {
+		// a decline counts no cosigner, so a cosigner may not open one
+		if !box.proposal.cosigners[signer] || box.proposal.declined {
+			err = limiter.ErrCannotInitialize
+		} else {
+			round.limiter.Add(signer)
+			err = round.limiter.Increment(signer)
+			admitted = err == nil
+		}
+	}
 	if err != nil {
 		// The box never opened, so release the slot we reserved. A creation failure is not
 		// an expiry, so releasing it does not weaken the anti-spam cap.
-		round.limiter.Decrement(signer)
+		if admitted {
+			round.limiter.Decrement(signer)
+		}
 		return nil, err
 	}
 
@@ -144,7 +163,7 @@ func startVoteBox(data *instruction.Data, signer common.Address, round *Round, m
 }
 
 // buildVoteBox resolves the box threshold and cosigner set from instruction metadata and
-// assembles the voteBox. The caller admits the proposer via the limiter first.
+// assembles the voteBox.
 func buildVoteBox(data *instruction.Data, signer common.Address, round *Round, m meta.Meta, expirationTime time.Duration) (*voteBox, error) {
 	t, err := m.ThresholdBIPS(&data.DataFixed)
 	if err != nil {

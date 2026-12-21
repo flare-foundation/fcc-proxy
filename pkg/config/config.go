@@ -559,6 +559,7 @@ type Voting struct {
 	HistorySize         int           `toml:"history_size"`          // Number of most recent signing policy rounds to keep in memory; also the policy history depth loaded at startup. Defaults to 3, minimum 2.
 	FinalizedBufferSize int           `toml:"finalized_buffer_size"` // Buffer size for the finalized instructions channel. Defaults to 10.
 	MaxProviderVote     float64       `toml:"max_provider_vote"`     // Max fraction (0,1] of total weight one provider can hold; caps a restore vote's variable message size. Unset: no cap.
+	CosignerStart       bool          `toml:"cosigner_start"`        // Lets a cosigner the instruction names open a voting, not only a data provider. Defaults to false.
 }
 
 // SetDefault sets default values if applicable.

@@ -15,7 +15,7 @@ var (
 	ErrLimitReached     = fmt.Errorf("%w: propose limit reached", status.HTTP[429])
 )
 
-// Limiter caps the unfinalized proposals each registered data provider may have open in a reward epoch.
+// Limiter caps the unfinalized proposals each data provider, or admitted cosigner, may have open in a reward epoch.
 // Expired proposals stay counted, so letting proposals expire does not evade the cap.
 type Limiter struct {
 	counter map[common.Address]*State

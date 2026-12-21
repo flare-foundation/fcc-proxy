@@ -3,6 +3,7 @@ package instruction
 import (
 	"context"
 	"crypto/ecdsa"
+	"fmt"
 	"math/big"
 	"testing"
 	"time"
@@ -802,4 +803,37 @@ func (*testMeta) CheckConsistency(_ *instruction.Data, _ common.Address) error {
 
 func (*testMeta) ThresholdBIPS(_ *instruction.DataFixed) (int, error) {
 	return -1, nil
+}
+
+// cosignerMeta names every address in cos as a cosigner.
+type cosignerMeta struct {
+	testMeta
+	cos map[common.Address]bool
+}
+
+func (m *cosignerMeta) Cosigners(_ *instruction.DataFixed) (map[common.Address]bool, uint64, error) {
+	return m.cos, 0, nil
+}
+
+func TestServeInstructionCosignerStart(t *testing.T) {
+	teeID := common.HexToAddress("dead")
+	key, err := crypto.GenerateKey()
+	require.NoError(t, err)
+	m := &cosignerMeta{cos: map[common.Address]bool{crypto.PubkeyToAddress(key.PublicKey): true}}
+
+	for _, start := range []bool{false, true} {
+		t.Run(fmt.Sprint(start), func(t *testing.T) {
+			mr := miniredis.RunT(t)
+			vs := voting.NewStorage(t.Context(), (&config.Voting{CosignerStart: start}).SetDefault(), m, nil)
+			vs.StoreNewRound(testutil.TestSigningPolicy)
+			s := &Service{teeID: teeID, vs: vs, aq: queue.NewActionQueues(storage.NewClient(mr.Addr()), time.Hour, nil), chainID: testChainID}
+
+			_, err := s.ServeInstruction(t.Context(), signInstruction(t, createBaseInstructionData("cosigner start", teeID), key))
+			if start {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, "cannot initialize voting")
+			}
+		})
+	}
 }
